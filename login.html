@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Urban Threads</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <a href="index.html" class="nav-logo">Urban<span>.</span>Threads</a>
+
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="shop.html">Shop</a></li>
+      <li><a href="cart.html">Cart</a></li>
+    </ul>
+
+    <div class="nav-right">
+      <span class="nav-user-email" id="nav-user-email"></span>
+      <button class="btn btn-outline" id="nav-logout-btn">Logout</button>
+      <a href="login.html?tab=login" class="btn btn-outline" id="nav-login-btn">Login</a>
+      <a href="login.html?tab=signup" class="btn btn-primary" id="nav-signup-btn">Sign Up</a>
+    </div>
+  </nav>
+
+  <!-- AUTH CARD -->
+  <div class="auth-page">
+    <div class="auth-card">
+
+      <div class="auth-logo">Urban<span>.</span>Threads</div>
+      <p class="auth-tagline">Your account for everything streetwear</p>
+
+      <!-- Login / Sign Up tabs -->
+      <div class="auth-tabs">
+        <button class="auth-tab" id="tab-login" onclick="switchTab('login')">Login</button>
+        <button class="auth-tab" id="tab-signup" onclick="switchTab('signup')">Sign Up</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <div class="auth-form" id="form-login">
+        <h2>Welcome Back</h2>
+
+        <div class="error-msg" id="login-error"></div>
+        <div class="success-msg" id="login-success"></div>
+
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <input type="email" id="login-email" placeholder="you@example.com" />
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" placeholder="Enter your password" />
+        </div>
+
+        <button class="submit-btn" id="login-btn" onclick="handleLogin()">Login</button>
+
+        <p class="auth-switch">
+          Don't have an account?
+          <button onclick="switchTab('signup')">Sign up here</button>
+        </p>
+      </div>
+
+      <!-- SIGN UP FORM -->
+      <div class="auth-form" id="form-signup">
+        <h2>Create Account</h2>
+
+        <div class="error-msg" id="signup-error"></div>
+        <div class="success-msg" id="signup-success"></div>
+
+        <div class="form-group">
+          <label for="signup-email">Email Address</label>
+          <input type="email" id="signup-email" placeholder="you@example.com" />
+        </div>
+
+        <div class="form-group">
+          <label for="signup-password">Password</label>
+          <input type="password" id="signup-password" placeholder="At least 6 characters" />
+        </div>
+
+        <div class="form-group">
+          <label for="signup-confirm">Confirm Password</label>
+          <input type="password" id="signup-confirm" placeholder="Repeat your password" />
+        </div>
+
+        <button class="submit-btn" id="signup-btn" onclick="handleSignup()">Create Account</button>
+
+        <p class="auth-switch">
+          Already have an account?
+          <button onclick="switchTab('login')">Login here</button>
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-logo">Urban<span>.</span>Threads</div>
+    <p class="footer-copy">© <span id="year"></span> Urban Threads. All rights reserved.</p>
+  </footer>
+
+  <!-- FIREBASE SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+
+  <script>
+    initNavbar();
+
+    // Check URL to decide which tab to open — login.html?tab=signup opens Sign Up
+    var urlParams = new URLSearchParams(window.location.search);
+    var activeTab = urlParams.get('tab');
+    if (activeTab === 'signup') {
+      switchTab('signup');
+    } else {
+      switchTab('login');
+    }
+
+    // If already logged in, go straight to shop
+    auth.onAuthStateChanged(function(user) {
+      if (user) {
+        window.location.href = 'shop.html';
+      }
+    });
+
+    // Switch between Login and Sign Up tabs
+    function switchTab(tab) {
+      var loginForm  = document.getElementById('form-login');
+      var signupForm = document.getElementById('form-signup');
+      var loginTab   = document.getElementById('tab-login');
+      var signupTab  = document.getElementById('tab-signup');
+
+      if (tab === 'login') {
+        loginForm.classList.add('active');
+        signupForm.classList.remove('active');
+        loginTab.classList.add('active');
+        signupTab.classList.remove('active');
+      } else {
+        signupForm.classList.add('active');
+        loginForm.classList.remove('active');
+        signupTab.classList.add('active');
+        loginTab.classList.remove('active');
+      }
+
+      // Clear any messages when switching
+      clearMessages();
+    }
+
+    // Clear all error and success messages
+    function clearMessages() {
+      var ids = ['login-error', 'login-success', 'signup-error', 'signup-success'];
+      for (var i = 0; i < ids.length; i++) {
+        var el = document.getElementById(ids[i]);
+        el.textContent = '';
+        el.classList.remove('show');
+      }
+    }
+
+    // Show a message (error or success)
+    function showMessage(id, text) {
+      var el = document.getElementById(id);
+      el.textContent = text;
+      el.classList.add('show');
+    }
+
+    // Turn Firebase error codes into plain English
+    function getErrorMessage(code) {
+      if (code === 'auth/user-not-found')        return 'No account found with this email.';
+      if (code === 'auth/wrong-password')         return 'Incorrect password. Please try again.';
+      if (code === 'auth/invalid-email')          return 'Please enter a valid email address.';
+      if (code === 'auth/email-already-in-use')   return 'An account with this email already exists.';
+      if (code === 'auth/weak-password')          return 'Password must be at least 6 characters.';
+      if (code === 'auth/too-many-requests')      return 'Too many attempts. Please try again later.';
+      if (code === 'auth/invalid-credential')     return 'Incorrect email or password.';
+      return 'Something went wrong. Please try again.';
+    }
+
+    // Handle Login
+    function handleLogin() {
+      var email    = document.getElementById('login-email').value;
+      var password = document.getElementById('login-password').value;
+
+      // Basic validation
+      if (email === '' || password === '') {
+        showMessage('login-error', 'Please fill in all fields.');
+        return;
+      }
+
+      // Disable button while logging in
+      var btn = document.getElementById('login-btn');
+      btn.disabled = true;
+      btn.textContent = 'Logging in...';
+
+      auth.signInWithEmailAndPassword(email, password)
+        .then(function() {
+          showMessage('login-success', 'Login successful! Redirecting...');
+          // onAuthStateChanged will handle redirect
+        })
+        .catch(function(error) {
+          showMessage('login-error', getErrorMessage(error.code));
+          btn.disabled = false;
+          btn.textContent = 'Login';
+        });
+    }
+
+    // Handle Sign Up
+    function handleSignup() {
+      var email    = document.getElementById('signup-email').value;
+      var password = document.getElementById('signup-password').value;
+      var confirm  = document.getElementById('signup-confirm').value;
+
+      // Basic validation
+      if (email === '' || password === '' || confirm === '') {
+        showMessage('signup-error', 'Please fill in all fields.');
+        return;
+      }
+
+      if (password !== confirm) {
+        showMessage('signup-error', 'Passwords do not match.');
+        return;
+      }
+
+      if (password.length < 6) {
+        showMessage('signup-error', 'Password must be at least 6 characters.');
+        return;
+      }
+
+      // Disable button while signing up
+      var btn = document.getElementById('signup-btn');
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+
+      auth.createUserWithEmailAndPassword(email, password)
+        .then(function() {
+          showMessage('signup-success', 'Account created! Redirecting...');
+          // onAuthStateChanged will handle redirect
+        })
+        .catch(function(error) {
+          showMessage('signup-error', getErrorMessage(error.code));
+          btn.disabled = false;
+          btn.textContent = 'Create Account';
+        });
+    }
+
+    // Allow pressing Enter to submit the active form
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        var loginForm = document.getElementById('form-login');
+        if (loginForm.classList.contains('active')) {
+          handleLogin();
+        } else {
+          handleSignup();
+        }
+      }
+    });
+    document.getElementById("year").textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

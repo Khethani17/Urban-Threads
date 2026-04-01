@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cart — Urban Threads</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <a href="index.html" class="nav-logo">Urban<span>.</span>Threads</a>
+
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="shop.html">Shop</a></li>
+      <li><a href="cart.html" class="active">Cart</a></li>
+    </ul>
+
+    <div class="nav-right">
+      <span class="nav-user-email" id="nav-user-email"></span>
+      <button class="btn btn-outline" id="nav-logout-btn">Logout</button>
+      <a href="login.html?tab=login" class="btn btn-outline" id="nav-login-btn">Login</a>
+      <a href="login.html?tab=signup" class="btn btn-primary" id="nav-signup-btn">Sign Up</a>
+    </div>
+  </nav>
+
+  <!-- CART PAGE HEADER -->
+  <div class="cart-page-header">
+    <h1>Your Cart</h1>
+    <p>Review your items before checkout.</p>
+  </div>
+
+  <!-- LOGIN PROMPT — shown when user is NOT logged in -->
+  <div id="login-prompt-section">
+    <div class="login-prompt">
+      <div class="login-prompt-icon">🛒</div>
+      <h2>Please Log In to View Your Cart</h2>
+      <p>You need an account to save items and checkout. It only takes a minute to sign up!</p>
+      <div class="login-prompt-buttons">
+        <a href="login.html?tab=login" class="btn btn-primary">Login</a>
+        <a href="login.html?tab=signup" class="btn btn-dark">Sign Up</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- CART CONTENT — shown when user IS logged in -->
+  <div id="cart-content">
+    <div class="cart-layout">
+
+      <!-- Left side: cart items -->
+      <div class="cart-items-panel">
+        <h2>Shopping Bag</h2>
+        <p class="cart-count" id="cart-count">0 items</p>
+        <div id="cart-items-list">
+          <div class="loading-state">
+            <div class="spinner"></div>
+            <p>Loading your cart...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right side: order summary -->
+      <div class="order-summary">
+        <h2>Order Summary</h2>
+        <div id="summary-lines"></div>
+        <div class="summary-total">
+          <span>Total</span>
+          <span class="total-amount" id="total-amount">R0.00</span>
+        </div>
+        <button class="checkout-btn" id="checkout-btn" onclick="handleCheckout()" disabled>
+          Proceed to Checkout
+        </button>
+        <p class="delivery-note">
+          <span class="delivery-free">✓ Free delivery</span> on orders over R800
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- SUCCESS OVERLAY — shown after checkout -->
+  <div class="checkout-success" id="checkout-success">
+    <div class="success-card">
+      <div class="check-icon">✅</div>
+      <h2>Order Placed!</h2>
+      <p id="success-message">Thanks for shopping with Urban Threads! Your order has been received.</p>
+      <a href="shop.html" class="btn btn-primary">Continue Shopping</a>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-logo">Urban<span>.</span>Threads</div>
+    <p class="footer-copy">© <span id="year"></span> Urban Threads. All rights reserved.</p>
+  </footer>
+
+  <!-- FIREBASE SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+
+  <script>
+    var cartItems = [];
+
+    initNavbar();
+
+    // Hide cart content on load — show it only after auth check
+    document.getElementById('cart-content').style.display = 'none';
+    document.getElementById('login-prompt-section').style.display = 'none';
+
+    // Check if user is logged in
+    auth.onAuthStateChanged(function(user) {
+      if (user) {
+        // User is logged in — show the cart
+        document.getElementById('login-prompt-section').style.display = 'none';
+        document.getElementById('cart-content').style.display = 'block';
+        loadCart(user.uid);
+      } else {
+        // User is NOT logged in — show the login prompt
+        document.getElementById('login-prompt-section').style.display = 'block';
+        document.getElementById('cart-content').style.display = 'none';
+      }
+    });
+
+    // Load cart items from Firestore
+    function loadCart(userId) {
+      db.collection('users').doc(userId).collection('cart')
+        .orderBy('addedAt', 'desc')
+        .get()
+        .then(function(snapshot) {
+          cartItems = [];
+          snapshot.forEach(function(doc) {
+            var item = doc.data();
+            item.id = doc.id;
+            cartItems.push(item);
+          });
+          renderCart(userId);
+        })
+        .catch(function(error) {
+          console.log('Error loading cart:', error);
+          document.getElementById('cart-items-list').innerHTML = '<p>Could not load cart. Please refresh the page.</p>';
+        });
+    }
+
+    // Render all cart items on the page
+    function renderCart(userId) {
+      var listEl     = document.getElementById('cart-items-list');
+      var countEl    = document.getElementById('cart-count');
+      var summaryEl  = document.getElementById('summary-lines');
+      var totalEl    = document.getElementById('total-amount');
+      var checkoutBtn = document.getElementById('checkout-btn');
+
+      // Count total items
+      var totalItems = 0;
+      for (var i = 0; i < cartItems.length; i++) {
+        totalItems += cartItems[i].quantity;
+      }
+      countEl.textContent = totalItems + ' item' + (totalItems !== 1 ? 's' : '');
+
+      // Show empty cart message
+      if (cartItems.length === 0) {
+        listEl.innerHTML =
+          '<div class="empty-state">' +
+            '<div class="empty-icon">🛒</div>' +
+            '<h3>Your Cart is Empty</h3>' +
+            '<p>Add some products from the shop to get started.</p>' +
+            '<a href="shop.html" class="btn btn-primary">Browse Products</a>' +
+          '</div>';
+        summaryEl.innerHTML = '';
+        totalEl.textContent = 'R0.00';
+        checkoutBtn.disabled = true;
+        return;
+      }
+
+      checkoutBtn.disabled = false;
+
+      // Build each cart item row
+      listEl.innerHTML = '';
+      for (var j = 0; j < cartItems.length; j++) {
+        var item = cartItems[j];
+        var itemTotal = item.price * item.quantity;
+
+        var row = document.createElement('div');
+        row.className = 'cart-item';
+        row.id = 'item-' + item.id;
+        row.innerHTML =
+          '<div class="cart-item-img">' +
+            '<img src="' + item.imageURL + '" alt="' + item.name + '" />' +
+          '</div>' +
+          '<div class="cart-item-info">' +
+            '<div class="cart-item-category">' + item.category + '</div>' +
+            '<div class="cart-item-name">' + item.name + '</div>' +
+            '<div class="cart-item-price">R' + Number(item.price).toFixed(2) + ' each</div>' +
+          '</div>' +
+          '<div class="cart-item-controls">' +
+            '<div class="item-total">R' + itemTotal.toFixed(2) + '</div>' +
+            '<div class="qty-controls">' +
+              '<button class="qty-btn" id="minus-' + item.id + '" ' + (item.quantity <= 1 ? 'disabled' : '') + '>−</button>' +
+              '<span class="qty-value">' + item.quantity + '</span>' +
+              '<button class="qty-btn" id="plus-' + item.id + '">+</button>' +
+            '</div>' +
+            '<button class="remove-btn" id="remove-' + item.id + '">✕ Remove</button>' +
+          '</div>';
+
+        listEl.appendChild(row);
+
+        // Wire up quantity and remove buttons
+        wireItemButtons(item, userId);
+      }
+
+      // Build order summary
+      summaryEl.innerHTML = '';
+      var subtotal = 0;
+      for (var k = 0; k < cartItems.length; k++) {
+        var lineTotal = cartItems[k].price * cartItems[k].quantity;
+        subtotal += lineTotal;
+
+        var line = document.createElement('div');
+        line.className = 'summary-line';
+        line.innerHTML =
+          '<span>' + cartItems[k].name + ' x' + cartItems[k].quantity + '</span>' +
+          '<span>R' + lineTotal.toFixed(2) + '</span>';
+        summaryEl.appendChild(line);
+      }
+
+      // Delivery
+      var delivery = subtotal >= 800 ? 0 : 99;
+      var deliveryLine = document.createElement('div');
+      deliveryLine.className = 'summary-line';
+      deliveryLine.innerHTML =
+        '<span>Delivery</span>' +
+        '<span>' + (delivery === 0 ? 'Free' : 'R' + delivery.toFixed(2)) + '</span>';
+      summaryEl.appendChild(deliveryLine);
+
+      // Grand total
+      totalEl.textContent = 'R' + (subtotal + delivery).toFixed(2);
+    }
+
+    // Wire up the + - and remove buttons for a cart item
+    function wireItemButtons(item, userId) {
+      var minusBtn  = document.getElementById('minus-'  + item.id);
+      var plusBtn   = document.getElementById('plus-'   + item.id);
+      var removeBtn = document.getElementById('remove-' + item.id);
+
+      minusBtn.addEventListener('click', function() {
+        updateQuantity(item.id, item.quantity - 1, userId);
+      });
+
+      plusBtn.addEventListener('click', function() {
+        updateQuantity(item.id, item.quantity + 1, userId);
+      });
+
+      removeBtn.addEventListener('click', function() {
+        removeItem(item.id, userId);
+      });
+    }
+
+    // Update quantity in Firestore
+    function updateQuantity(itemId, newQty, userId) {
+      if (newQty < 1) {
+        removeItem(itemId, userId);
+        return;
+      }
+
+      db.collection('users').doc(userId).collection('cart').doc(itemId)
+        .update({ quantity: newQty })
+        .then(function() {
+          // Update local array and re-render
+          for (var i = 0; i < cartItems.length; i++) {
+            if (cartItems[i].id === itemId) {
+              cartItems[i].quantity = newQty;
+            }
+          }
+          renderCart(userId);
+        });
+    }
+
+    // Remove item from Firestore
+    function removeItem(itemId, userId) {
+      db.collection('users').doc(userId).collection('cart').doc(itemId)
+        .delete()
+        .then(function() {
+          // Remove from local array and re-render
+          var newCart = [];
+          for (var i = 0; i < cartItems.length; i++) {
+            if (cartItems[i].id !== itemId) {
+              newCart.push(cartItems[i]);
+            }
+          }
+          cartItems = newCart;
+          renderCart(userId);
+          showToast('Item removed from cart.');
+        });
+    }
+
+    // Handle checkout button
+    function handleCheckout() {
+      var user = auth.currentUser;
+      if (!user || cartItems.length === 0) return;
+
+      var btn = document.getElementById('checkout-btn');
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+
+      // Delete all items from user's cart in Firestore
+      var batch = db.batch();
+      for (var i = 0; i < cartItems.length; i++) {
+        var ref = db.collection('users').doc(user.uid).collection('cart').doc(cartItems[i].id);
+        batch.delete(ref);
+      }
+
+      batch.commit()
+        .then(function() {
+          // Calculate total for success message
+          var subtotal = 0;
+          for (var i = 0; i < cartItems.length; i++) {
+            subtotal += cartItems[i].price * cartItems[i].quantity;
+          }
+
+          document.getElementById('success-message').textContent =
+            'Thank you, ' + user.email + '! Your order of R' + subtotal.toFixed(2) + ' has been placed.';
+
+          // Show success overlay
+          document.getElementById('checkout-success').classList.add('show');
+
+          // Clear cart
+          cartItems = [];
+        })
+        .catch(function(error) {
+          console.log('Checkout error:', error);
+          showToast('Checkout failed. Please try again.', 'error');
+          btn.disabled = false;
+          btn.textContent = 'Proceed to Checkout';
+        });
+    }
+    document.getElementById("year").textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

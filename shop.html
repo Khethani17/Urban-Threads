@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop — Urban Threads</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <a href="index.html" class="nav-logo">Urban<span>.</span>Threads</a>
+
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="shop.html" class="active">Shop</a></li>
+      <li><a href="cart.html">Cart</a></li>
+    </ul>
+
+    <div class="nav-right">
+      <span class="nav-user-email" id="nav-user-email"></span>
+      <button class="btn btn-outline" id="nav-logout-btn">Logout</button>
+      <a href="login.html?tab=login" class="btn btn-outline" id="nav-login-btn">Login</a>
+      <a href="login.html?tab=signup" class="btn btn-primary" id="nav-signup-btn">Sign Up</a>
+    </div>
+  </nav>
+
+  <!-- SHOP HEADER -->
+  <div class="shop-header">
+    <h1 id="shop-heading">All Products</h1>
+    <p>Streetwear, sneakers and accessories for the bold.</p>
+  </div>
+
+  <!-- FILTER TABS -->
+  <div class="filter-bar">
+    <button class="filter-btn active" data-category="all">All</button>
+    <button class="filter-btn" data-category="Hoodies">Hoodies</button>
+    <button class="filter-btn" data-category="T-Shirts">T-Shirts</button>
+    <button class="filter-btn" data-category="Sneakers">Sneakers</button>
+    <button class="filter-btn" data-category="Accessories">Accessories</button>
+  </div>
+
+  <!-- PRODUCTS — visible to everyone -->
+  <div class="shop-main">
+    <p class="products-count" id="products-count"></p>
+    <div class="products-grid" id="products-grid">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading products...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-logo">Urban<span>.</span>Threads</div>
+    <p class="footer-copy">© <span id="year"></span> Urban Threads. All rights reserved.</p>
+  </footer>
+
+  <!-- FIREBASE SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+
+  <script>
+    // All products loaded from Firestore
+    var allProducts = [];
+
+    // Which category is selected
+    var activeCategory = 'all';
+
+    // Update navbar
+    initNavbar();
+
+    // Check if URL has ?category=Hoodies etc (from category cards on index.html)
+    var urlParams = new URLSearchParams(window.location.search);
+    var urlCategory = urlParams.get('category');
+    if (urlCategory) {
+      activeCategory = urlCategory;
+    }
+
+    // Filter button clicks
+    var filterBar = document.querySelector('.filter-bar');
+    filterBar.addEventListener('click', function(e) {
+      if (e.target.classList.contains('filter-btn')) {
+        activeCategory = e.target.dataset.category;
+
+        // Update active button style
+        var allBtns = document.querySelectorAll('.filter-btn');
+        for (var i = 0; i < allBtns.length; i++) {
+          allBtns[i].classList.remove('active');
+        }
+        e.target.classList.add('active');
+
+        // Update heading
+        if (activeCategory === 'all') {
+          document.getElementById('shop-heading').textContent = 'All Products';
+        } else {
+          document.getElementById('shop-heading').textContent = activeCategory;
+        }
+
+        // Show filtered products
+        showProducts();
+      }
+    });
+
+    // Load all products from Firestore
+    function loadProducts() {
+      var grid = document.getElementById('products-grid');
+
+      // Seed sample data if Firestore is empty
+      seedProductsIfEmpty().then(function() {
+
+        db.collection('products').get()
+          .then(function(snapshot) {
+
+            allProducts = [];
+            snapshot.forEach(function(doc) {
+              var product = doc.data();
+              product.id = doc.id;
+              allProducts.push(product);
+            });
+
+            // Set active filter button if URL had a category
+            if (urlCategory) {
+              var allBtns = document.querySelectorAll('.filter-btn');
+              for (var i = 0; i < allBtns.length; i++) {
+                if (allBtns[i].dataset.category === urlCategory) {
+                  allBtns[i].classList.add('active');
+                } else {
+                  allBtns[i].classList.remove('active');
+                }
+              }
+              document.getElementById('shop-heading').textContent = urlCategory;
+            }
+
+            showProducts();
+          })
+          .catch(function(error) {
+            console.log('Error:', error);
+            grid.innerHTML = '<div class="empty-state"><p>Could not load products. Check your Firebase config.</p></div>';
+          });
+
+      });
+    }
+
+    // Show products based on active category
+    function showProducts() {
+      var grid = document.getElementById('products-grid');
+      var countEl = document.getElementById('products-count');
+
+      // Filter the products array
+      var filtered = [];
+      for (var i = 0; i < allProducts.length; i++) {
+        if (activeCategory === 'all' || allProducts[i].category === activeCategory) {
+          filtered.push(allProducts[i]);
+        }
+      }
+
+      // Update count text
+      countEl.textContent = filtered.length + ' item' + (filtered.length !== 1 ? 's' : '');
+
+      // Show empty message if no products
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div class="empty-state"><div class="empty-icon">🛍️</div><h3>No Products Found</h3><p>No items in this category yet.</p></div>';
+        return;
+      }
+
+      // Build product cards
+      grid.innerHTML = '';
+      for (var j = 0; j < filtered.length; j++) {
+        var product = filtered[j];
+
+        var card = document.createElement('div');
+        card.className = 'product-card';
+        card.innerHTML =
+          '<img src="' + product.imageURL + '" alt="' + product.name + '" />' +
+          '<div class="product-info">' +
+            '<div class="product-category">' + product.category + '</div>' +
+            '<div class="product-name">' + product.name + '</div>' +
+            '<div class="product-description">' + product.description + '</div>' +
+            '<div class="product-footer">' +
+              '<div class="product-price">R' + Number(product.price).toFixed(2) + '</div>' +
+              '<button class="add-to-cart-btn">Add to Cart</button>' +
+            '</div>' +
+          '</div>';
+
+        // Wire up the Add to Cart button
+        var cartBtn = card.querySelector('.add-to-cart-btn');
+        cartBtn.addEventListener('click', function(p, btn) {
+          return function() {
+            addToCart(p, btn);
+          };
+        }(product, cartBtn));
+
+        grid.appendChild(card);
+      }
+    }
+
+    loadProducts();
+    document.getElementById("year").textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>
